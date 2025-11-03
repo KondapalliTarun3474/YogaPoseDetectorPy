@@ -11,9 +11,11 @@ import warnings
 import numpy as np
 import mediapipe as mp
 import pose_equal_check as pec
+import os
 warnings.filterwarnings("ignore", category=UserWarning, module="google.protobuf.symbol_database")
 
 #In input_landmarks 0th cordinate is x coordinate and 1st coordinate is y coordinate.
+Ideal_Poses = "D:\Sem_7\RK pe\Flexcellent\backend\ideal_poses"
 detector = pm.PoseDetector()
 mpPose = mp.solutions.pose
 pose = mpPose.Pose()   # I was getting some errors while passing the parameters here so i didn't pass them here
@@ -54,6 +56,8 @@ def menu():
 text_to_speech("Program Starting.")
 
 menu()
+accuracy = 0
+threshold = 15     #Angle threshold
 pose_name = input()
 last_check_time = time.time()
 vid = cv.VideoCapture(0)
@@ -74,7 +78,7 @@ while True:
         # Resize the input_frame while maintaining the aspect ratio
         input_frame = cv.resize(input_frame, (new_width, new_height), interpolation=cv.INTER_AREA)
 
-
+        
         input_frame = detector.findPose(input_frame)
         input_landmarks = detector.findPosition(input_frame)
         if(len(input_landmarks) == 0):
@@ -86,6 +90,7 @@ while True:
             last_check_time = current_time
             (isSimilar, correct_landmarks) = PoseSimilarity.isSimilar(pose_name, input_landmarks, 0.1)
             if(isSimilar):
+                accuracy = PoseSimilarity.accuracy(pose_name, input_landmarks, threshold)
                 wrong_joints = PoseSimilarity.get_wrong_joints(pose_name, correct_landmarks, input_landmarks, 15)
                 if(len(wrong_joints) == 0):
                     text = "You're doing it absolutely right."
@@ -99,11 +104,22 @@ while True:
                     for i in text:
                         threading.Thread(target=text_to_speech, args=(i,)).start()
             else:
+                accuracy = 0
                 text = "Thoda galat."
                 threading.Thread(target=text_to_speech, args=(text,)).start()
         
 
-        cv.imshow('Video', input_frame)
+        # Display accuracy text
+        cv.putText(input_frame, f"Accuracy: {accuracy:.2f}%", (20, 50), cv.FONT_HERSHEY_SIMPLEX, 1, (0, 255, 0) if accuracy > 70 else (0, 0, 255), 2)
+
+
+        image_path = os.path.join("Ideal_Poses", f"{pose_name}.jpg")
+        ideal_pose_display = cv.imread(image_path)
+        cv.imshow('Live Stream', input_frame)
+
+        reference_image = cv.imread(image_path)
+        cv.imshow('Reference Image', reference_image)
+
 
         if cv.waitKey(10) and 0xFF == ord('q'):
             break

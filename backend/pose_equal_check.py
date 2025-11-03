@@ -7,7 +7,9 @@ import PoseModule as pm
 # Initialize MediaPipe Pose Detection
 import ideal_landmarks_data
 import absolutely_ideal_landmarks_data
+import os
 
+Ideal_Poses = "D:\Sem_7\RK pe\Flexcellent\backend\ideal_poses"
 ideal_landmarks = ideal_landmarks_data.ideal_landmarks
 absolutely_ideal_landmarks = absolutely_ideal_landmarks_data.absolutely_ideal_landmarks
 detector = pm.PoseDetector()
@@ -17,6 +19,7 @@ mp_drawing = mp.solutions.drawing_utils
 asana_to_joint = detector.map_asana_joints()
 ctime =0
 ptime = time.time()
+
 class PoseSimilarity():
     # Function to calculate Euclidean distance between two points
     def euclidean_distance(self, point1, point2):
@@ -57,25 +60,107 @@ class PoseSimilarity():
                     wrong_joints[i] = (i, "decrease")
         return wrong_joints
     
+    def accuracy(self, asana, input_landmarks, thresh):
+        image_path = os.path.join("Ideal_Poses", f"{asana}.jpg")
+        ideal_asana = cv.imread(image_path)
+        if ideal_asana is None:
+            print(f"Error: Ideal pose image not found for {asana} at {image_path}")
+            return (False, {})
+
+        ideal_image_frame = detector.findPose(ideal_asana)
+        correct_landmarks = detector.findPosition(ideal_image_frame)
+        correct_landmarks = self.normalize_landmarks(correct_landmarks, reference_idx=0)
+
+        correct_landmark_dict = detector.map_landmarks(correct_landmarks)
+        correct_joints_dict = detector.map_joints(correct_landmark_dict)
+        correct_joints_dict=detector.get_joints_for_asana(asana,asana_to_joint,correct_joints_dict)
+
+        input_landmark_dict = detector.map_landmarks(input_landmarks)
+        input_joints_dict = detector.map_joints(input_landmark_dict)
+        input_joints_dict=detector.get_joints_for_asana(asana,asana_to_joint,input_joints_dict)
+
+        # correct_angles = {}
+        # ideal_angles = {}
+        total_score = 0
+        valid_joints = 0
+        for i in correct_joints_dict:
+            user_angle = detector.calculate_angle(correct_joints_dict[i])
+            ideal_angle = detector.calculate_angle(input_joints_dict[i])
+
+            angle_diff = abs(user_angle - ideal_angle)
+            normalized_error = max(0, 1 - (angle_diff / thresh))  # within ±tolerance
+            total_score += normalized_error
+            valid_joints += 1
+
+        if valid_joints == 0:
+            return 0.0
+
+        accuracy = (total_score / valid_joints) * 100
+        return round(accuracy, 2)
+        
+
+
+    # def isSimilar(self, pose_name, input_landmarks, euclidean_threshold):
+    #     # correct_landmarks = ideal_landmarks[pose_name] + absolutely_ideal_landmarks[pose_name]
+    #     mini = float('inf')
+    #     closest_landmarks = []
+    #     flag = 0
+        
+    #     # Load ideal pose image
+    #     image_path = os.path.join("Ideal_Poses", f"{pose_name}.jpg")
+    #     ideal_asana = cv.imread(image_path)
+    #     if ideal_asana is None:
+    #         print(f"Error: Ideal pose image not found for {pose_name} at {image_path}")
+    #         return (False, {})
+
+
+    #     ideal_image_frame = detector.findPose(ideal_asana)
+    #     correct_landmarks = detector.findPosition(ideal_image_frame)
+    #     correct_landmarks = self.normalize_landmarks(correct_landmarks, reference_idx=0)
+
+    #     for i in correct_landmarks:
+    #         dist = self.compare_poses(i, input_landmarks, euclidean_threshold)
+    #         if(dist<euclidean_threshold):
+    #             print("You're doing it right.")
+    #             flag = 1
+    #         if(dist<mini):
+    #             mini = dist
+    #             closest_landmarks = i
+        
+    #     if(flag):
+    #         return (True, closest_landmarks)
+    #     else:            
+    #         return (False, closest_landmarks)
+    #     #return self.get_wrong_joints(pose_name, closest_landmarks, input_landmarks, angular_threshold)
+
     def isSimilar(self, pose_name, input_landmarks, euclidean_threshold):
-        correct_landmarks = ideal_landmarks[pose_name] + absolutely_ideal_landmarks[pose_name]
         mini = float('inf')
         closest_landmarks = []
         flag = 0
-        for i in correct_landmarks:
-            dist = self.compare_poses(i, input_landmarks, euclidean_threshold)
-            if(dist<euclidean_threshold):
-                print("You're doing it right.")
-                flag = 1
-            if(dist<mini):
-                mini = dist
-                closest_landmarks = i
         
-        if(flag):
-            return (True, closest_landmarks)
-        else:            
-            return (False, closest_landmarks)
-        #return self.get_wrong_joints(pose_name, closest_landmarks, input_landmarks, angular_threshold)
+        image_path = os.path.join("Ideal_Poses", f"{pose_name}.jpg")
+        ideal_asana = cv.imread(image_path)
+        if ideal_asana is None:
+            print(f"Error: Ideal pose image not found for {pose_name} at {image_path}")
+            return (False, {})
+
+        ideal_image_frame = detector.findPose(ideal_asana)
+        correct_landmarks = detector.findPosition(ideal_image_frame)
+        correct_landmarks = self.normalize_landmarks(correct_landmarks, reference_idx=0)
+
+        # Compare full sets of landmarks, not individual ones
+        dist = self.compare_poses(correct_landmarks, input_landmarks, euclidean_threshold)
+
+        if dist < euclidean_threshold:
+            print("✅ You're doing it right.")
+            flag = 1
+            closest_landmarks = correct_landmarks
+        else:
+            mini = dist
+            closest_landmarks = correct_landmarks
+        
+        return (flag == 1, closest_landmarks)
+
         
 
 def resize_image(image, max_width=800, max_height=600):
@@ -88,59 +173,46 @@ def resize_image(image, max_width=800, max_height=600):
 
 
 
-
 if __name__ == "__main__":
-    # Example usage
-    pose_sim = PoseSimilarity()
-    
-    
+    # Initialize pose detector and accuracy evaluator
+    detector = pm.PoseDetector()
+    PoseSimilarity = PoseSimilarity()
 
-    # Example usage with your images
-    frame1 = cv.imread("Padmasana.jpeg")
-    frame1 = resize_image(frame1)
-    #cv.imshow("Without_detection", frame1_resized)
-    frame1 = detector.findPose(frame1)
-    lmlist1 = detector.findPosition(frame1)
-    frame2 = cv.imread("correct_padmasana.jpeg")
-    frame2 = resize_image(frame2)
-    frame2 = detector.findPose(frame2)
-    lmlist2 = detector.findPosition(frame2)
-    #cv.imshow("Corrected_padmasana", frame1)
-    #cv.imshow("Wrong_padmasana", frame2)
-    #Example landmarks for two poses (these should be passed in from another part of your code)
-    frame_rgb1 = cv.cvtColor(frame1, cv.COLOR_BGR2RGB)
-    result1 = pose.process(frame_rgb1)
-    landmarks1 = []
-    if result1.pose_landmarks:
-        for lm in result1.pose_landmarks.landmark:
-            landmarks1.append((lm.x, lm.y))
+    # Choose asana name and image paths
+    asana = "pranamasana"
+    ideal_image_path = "D:/Sem_7/RK pe/Flexcellent/backend/ideal_poses/pranamasana.jpg"
+    user_image_path = "D:/Sem_7/RK pe/Flexcellent/backend/ideal_poses/pranamasana.jpg"
 
-    frame_rgb2 = cv.cvtColor(frame2, cv.COLOR_BGR2RGB)
-    result2 = pose.process(frame_rgb2)
-    landmarks2 = []
-    if result2.pose_landmarks:
-        for lm in result2.pose_landmarks.landmark:
-            landmarks2.append((lm.x, lm.y))
-    
-    # print("landmarks1: ", landmarks1)
-    # print("lmlist1: ", lmlist1)
-    # print("landmarks2: ", landmarks2)
-    # print("lmlist2: ", lmlist2)
+    # Read images
+    ideal_img = cv.imread(ideal_image_path)
+    user_img = cv.imread(user_image_path)
 
+    if ideal_img is None or user_img is None:
+        print("❌ Error: Could not read one or both images. Check file paths.")
+        exit()
 
+    # Detect pose and landmarks
+    ideal_img = detector.findPose(ideal_img)
+    correct_landmarks = detector.findPosition(ideal_img)
+    correct_landmarks = PoseSimilarity.normalize_landmarks(correct_landmarks, 0)
 
+    user_img = detector.findPose(user_img)
+    input_landmarks = detector.findPosition(user_img)
+    input_landmarks = PoseSimilarity.normalize_landmarks(input_landmarks, 0)
 
-    # Normalize landmarks with respect to a reference point (e.g., left hip index = 24)
-    normalized_landmarks1 = pose_sim.normalize_landmarks(lmlist1, reference_idx=0)
-    normalized_landmarks2 = pose_sim.normalize_landmarks(lmlist2, reference_idx=0)
-    
-    # Compare the poses
-    wrong_joints = pose_sim.get_wrong_joints(normalized_landmarks1, normalized_landmarks2, 20)
-    if(pose_sim.compare_poses(normalized_landmarks1, normalized_landmarks2, 0.1)):
-        print("Correct")
-    else:
-        for i in wrong_joints:
-            print(i, wrong_joints[i])
-    ctime = time.time()
-    print(ctime-ptime)
+    if len(correct_landmarks) == 0 or len(input_landmarks) == 0:
+        print("❌ Pose not detected in one of the images.")
+        exit()
+
+    # Compute accuracy
+    thresh = 15  # angular tolerance in degrees
+    accuracy = PoseSimilarity.accuracy(asana, input_landmarks, thresh)
+
+    # Print and display
+    print(f"✅ Accuracy score for {asana}: {accuracy}%")
+
+    cv.imshow("Ideal Pose", ideal_img)
+    cv.imshow("User Pose", user_img)
+    cv.waitKey(0)
+    cv.destroyAllWindows()
 

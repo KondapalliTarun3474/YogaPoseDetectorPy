@@ -164,7 +164,7 @@ class PoseDetector:
 
 
 def main():
-    vid = cv.VideoCapture(-1)
+    vid = cv.VideoCapture(0)
     ptime = 0
     ctime = 0 
     detector = PoseDetector()
